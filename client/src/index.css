@@ -78,11 +78,11 @@ body {
 }
 
 .search {
-  min-height: min(72vh, 640px);
+  min-height: min(52vh, 440px);
   display: flex;
   flex-direction: column;
   justify-content: center;
-  padding: var(--space) 0 calc(var(--space) * 1.5);
+  padding: var(--space) 0;
 }
 
 .search h1 {
@@ -97,6 +97,16 @@ body {
   margin: 0 0 2rem;
   max-width: 34rem;
   color: var(--color-text-secondary);
+}
+
+.location-note {
+  max-width: 34rem;
+  margin: 0.9rem 0 0;
+  padding: 0.65rem 0.85rem;
+  border-left: 3px solid var(--color-accent-soft);
+  background: rgb(255 255 255 / 35%);
+  color: var(--color-text-secondary);
+  font-size: 0.95rem;
 }
 
 .search-form label {
@@ -556,6 +566,17 @@ body {
 .shelter-expand-capacity {
   margin: 0;
   color: var(--color-text-secondary);
+}
+
+.shelter-expand-programs {
+  margin: 0.35rem 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-text-secondary);
+}
+
+.shelter-expand-programs li + li {
+  margin-top: 0.25rem;
 }
 
 .shelter-detail-close {

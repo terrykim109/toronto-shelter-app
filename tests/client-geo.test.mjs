@@ -4,7 +4,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   findNearest,
-  formatCapacity,
+  formatOccupiedCapacity,
+  formatOpenCapacity,
+  formatShelterPopupPrograms,
+  formatSupportPopupPrograms,
+  groupSheltersByLocation,
+  getShelterLocationKey,
   getDistance,
   sortByDistance,
 } from "../client/src/utils/geo.ts";
@@ -63,12 +68,159 @@ test("findNearest returns null when no place has coordinates", () => {
   assert.equal(findNearest(CN_TOWER, [{ lat: null, lon: null }]), null);
 });
 
-test("formatCapacity reports rooms for room-based programs and beds otherwise", () => {
-  assert.equal(formatCapacity({ CAPACITY_ACTUAL_ROOM: "40", OCCUPIED_ROOMS: "38" }), "Rooms 38/40");
-  assert.equal(formatCapacity({ CAPACITY_ACTUAL_ROOM: null, CAPACITY_ACTUAL_BED: 12, OCCUPIED_BEDS: 9 }), "Beds 9/12");
+test("getShelterLocationKey groups programs by physical location", () => {
+  assert.equal(
+    getShelterLocationKey({ LOCATION_ID: 12, LOCATION_NAME: "Shelter" }),
+    "id:12"
+  );
+  assert.equal(
+    getShelterLocationKey({ LOCATION_NAME: "  Shelter Name " }),
+    "name:shelter name"
+  );
 });
 
-test("formatCapacity treats missing occupancy as zero and missing capacity as unavailable", () => {
-  assert.equal(formatCapacity({ CAPACITY_ACTUAL_BED: 12, OCCUPIED_BEDS: null }), "Beds 0/12");
-  assert.equal(formatCapacity({}), "Capacity unavailable");
+test("groupSheltersByLocation keeps program capacities separate", () => {
+  const locations = groupSheltersByLocation([
+    {
+      LOCATION_ID: 12,
+      LOCATION_NAME: "Shared Shelter",
+      PROGRAM_NAME: "Program A",
+      CAPACITY_ACTUAL_BED: 2,
+      OCCUPIED_BEDS: 1,
+      lat: 43.6,
+      lon: -79.3,
+    },
+    {
+      LOCATION_ID: 12,
+      LOCATION_NAME: "Shared Shelter",
+      PROGRAM_NAME: "Program B",
+      CAPACITY_ACTUAL_BED: 9,
+      OCCUPIED_BEDS: 7,
+      lat: 43.6,
+      lon: -79.3,
+    },
+  ]);
+
+  assert.equal(locations.length, 1);
+  assert.deepEqual(
+    locations[0].programs.map((program) => [
+      program.PROGRAM_NAME,
+      formatOpenCapacity(program),
+    ]),
+    [
+      ["Program A", "1 bed open"],
+      ["Program B", "2 beds open"],
+    ]
+  );
+});
+
+test("formatOpenCapacity reports only available rooms or beds", () => {
+  assert.equal(
+    formatOpenCapacity({ CAPACITY_ACTUAL_ROOM: "40", OCCUPIED_ROOMS: "38" }),
+    "2 rooms open"
+  );
+  assert.equal(
+    formatOpenCapacity({
+      CAPACITY_ACTUAL_ROOM: null,
+      CAPACITY_ACTUAL_BED: 12,
+      OCCUPIED_BEDS: 9,
+    }),
+    "3 beds open"
+  );
+  assert.equal(
+    formatOpenCapacity({ CAPACITY_ACTUAL_BED: 2, OCCUPIED_BEDS: 1 }),
+    "1 bed open"
+  );
+  assert.equal(
+    formatOpenCapacity({ CAPACITY_ACTUAL_BED: 10, OCCUPIED_BEDS: 10 }),
+    "0 beds open"
+  );
+  assert.equal(formatOpenCapacity({}), "Capacity unavailable");
+});
+
+test("shelter map popups show program names only when a location has multiple programs", () => {
+  const singleProgram = {
+    PROGRAM_NAME: "Single Program",
+    CAPACITY_ACTUAL_BED: 4,
+    OCCUPIED_BEDS: 1,
+  };
+  const multiplePrograms = [
+    { ...singleProgram },
+    {
+      PROGRAM_NAME: "Second Program",
+      CAPACITY_ACTUAL_BED: 8,
+      OCCUPIED_BEDS: 5,
+    },
+  ];
+
+  assert.deepEqual(formatShelterPopupPrograms([singleProgram]), ["3 beds open"]);
+  assert.deepEqual(formatShelterPopupPrograms(multiplePrograms), [
+    "Single Program · 3 beds open",
+    "Second Program · 3 beds open",
+  ]);
+});
+
+test("support map popups show names for multiple programs and collapse duplicate centre entries", () => {
+  const coolingCentre = {
+    id: "cooling-1",
+    name: "Metro Hall",
+    address: "55 John St",
+    postalCode: null,
+    type: "Cooling Centre",
+    category: "cooling",
+    available: true,
+    lat: 43.6,
+    lon: -79.4,
+  };
+  const duplicateCoolingCentre = { ...coolingCentre, id: "cooling-2" };
+  const overnightProgram = {
+    id: "overnight-1",
+    ...coolingCentre,
+    type: "24-Hour Respite Site",
+    category: "overnight",
+    programName: "Winter Respite",
+    CAPACITY_ACTUAL_BED: 6,
+    OCCUPIED_BEDS: 2,
+  };
+
+  assert.deepEqual(
+    formatSupportPopupPrograms(coolingCentre, [
+      coolingCentre,
+      duplicateCoolingCentre,
+    ]),
+    ["Cooling Centre"]
+  );
+  assert.deepEqual(
+    formatSupportPopupPrograms(coolingCentre, [
+      coolingCentre,
+      overnightProgram,
+    ]),
+    ["Cooling Centre", "Winter Respite: 4 beds open"]
+  );
+});
+
+test("formatOccupiedCapacity reports only occupied rooms or beds", () => {
+  assert.equal(
+    formatOccupiedCapacity({
+      CAPACITY_ACTUAL_ROOM: "40",
+      OCCUPIED_ROOMS: "38",
+    }),
+    "38 of 40 rooms occupied"
+  );
+  assert.equal(
+    formatOccupiedCapacity({
+      CAPACITY_ACTUAL_ROOM: null,
+      CAPACITY_ACTUAL_BED: 12,
+      OCCUPIED_BEDS: 9,
+    }),
+    "9 of 12 beds occupied"
+  );
+  assert.equal(
+    formatOccupiedCapacity({
+      CAPACITY_ACTUAL_BED: 12,
+      OCCUPIED_BEDS: null,
+    }),
+    "0 of 12 beds occupied"
+  );
+  assert.equal(formatOccupiedCapacity({}), "Capacity unavailable");
 });

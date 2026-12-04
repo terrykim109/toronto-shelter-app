@@ -6,6 +6,7 @@ type PostalSearchProps = {
   busy: boolean;
   error: string | null;
   status: string | null;
+  locationMessage: string;
 };
 
 export function PostalSearch({
@@ -13,6 +14,7 @@ export function PostalSearch({
   busy,
   error,
   status,
+  locationMessage,
 }: PostalSearchProps) {
   const [postal, setPostal] = useState("");
 
@@ -26,8 +28,8 @@ export function PostalSearch({
       <p className="brand">Housing Toronto</p>
       <h1 id="search-heading">Find an available shelter near you</h1>
       <p className="lede">
-        Enter a Toronto postal code to locate the nearest shelter with open
-        capacity.
+        Allow location access to see shelters sorted by distance, or enter a
+        Toronto postal code to search another area.
       </p>
 
       <form className="search-form" onSubmit={handleSubmit}>
@@ -49,6 +51,9 @@ export function PostalSearch({
         </div>
       </form>
 
+      <p className="location-note" role="status">
+        {locationMessage}
+      </p>
       {error ? <p className="message message-error">{error}</p> : null}
       {status && !error ? <p className="message">{status}</p> : null}
     </section>

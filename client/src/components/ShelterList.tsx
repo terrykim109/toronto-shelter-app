@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Shelter } from "../types";
-import { formatCapacity, sortByDistance } from "../utils/geo";
+import {
+  formatOccupiedCapacity,
+  groupSheltersByLocation,
+  sortByDistance,
+  type ShelterLocation,
+} from "../utils/geo";
 
 const PAGE_SIZE = 10;
 
@@ -23,15 +28,17 @@ function accessLabel(access: string | undefined): string | null {
   return null;
 }
 
-function hasEnrichment(shelter: Shelter): boolean {
-  return Boolean(shelter.profile);
+function hasEnrichment(location: ShelterLocation): boolean {
+  return Boolean(location.profileShelter);
 }
 
 function ExpandedDetails({
   shelter,
+  programs,
   onClose,
 }: {
   shelter: Shelter;
+  programs: Shelter[];
   onClose: () => void;
 }) {
   const profile = shelter.profile;
@@ -42,11 +49,23 @@ function ExpandedDetails({
   return (
     <div className="shelter-expand" id="shelter-expand">
       <div className="shelter-expand-toolbar">
-        <p className="shelter-expand-capacity">
-          {formatCapacity(shelter)}
-          {shelter.SECTOR ? ` · ${shelter.SECTOR}` : ""}
-          {shelter.PROGRAM_NAME ? ` · ${shelter.PROGRAM_NAME}` : ""}
-        </p>
+        <div>
+          <p className="shelter-expand-capacity">Open programs</p>
+          <ul className="shelter-expand-programs">
+            {programs.map((program, index) => (
+              <li
+                key={`${program.PROGRAM_NAME || program.OVERNIGHT_SERVICE_TYPE || "program"}-${index}`}
+              >
+                {program.PROGRAM_NAME ||
+                  program.OVERNIGHT_SERVICE_TYPE ||
+                  "Program unavailable"}
+                {" · "}
+                {formatOccupiedCapacity(program)}
+                {program.SECTOR ? ` · ${program.SECTOR}` : ""}
+              </li>
+            ))}
+          </ul>
+        </div>
         <button type="button" className="shelter-detail-close" onClick={onClose}>
           Collapse
         </button>
@@ -138,7 +157,8 @@ export function ShelterList({
 }: ShelterListProps) {
   const expandedRef = useRef<HTMLLIElement | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
-  const enrichedCount = shelters.filter(hasEnrichment).length;
+  const locations = useMemo(() => groupSheltersByLocation(shelters), [shelters]);
+  const enrichedCount = locations.filter(hasEnrichment).length;
 
   useEffect(() => {
     if (
@@ -171,18 +191,16 @@ export function ShelterList({
   const orderedShelters = useMemo(
     () =>
       sortOrigin
-        ? sortByDistance(sortOrigin, shelters)
+        ? sortByDistance(sortOrigin, locations)
         : priorityId == null
-          ? shelters
-          : [...shelters].sort((a, b) => {
+          ? locations
+          : [...locations].sort((a, b) => {
               const priority = String(priorityId);
-              const aIsPriority =
-                String(a.LOCATION_ID ?? a.LOCATION_NAME) === priority;
-              const bIsPriority =
-                String(b.LOCATION_ID ?? b.LOCATION_NAME) === priority;
+              const aIsPriority = a.id === priority;
+              const bIsPriority = b.id === priority;
               return Number(bIsPriority) - Number(aIsPriority);
             }),
-    [priorityId, shelters, sortOrigin]
+    [locations, priorityId, sortOrigin]
   );
   const pageCount = Math.max(1, Math.ceil(orderedShelters.length / PAGE_SIZE));
   const pageStart = (currentPage - 1) * PAGE_SIZE;
@@ -200,9 +218,7 @@ export function ShelterList({
   useEffect(() => {
     if (revealRequest === 0 || selectedId == null) return;
     const targetIndex = orderedShelters.findIndex(
-      (shelter) =>
-        String(shelter.LOCATION_ID ?? shelter.LOCATION_NAME) ===
-        String(selectedId)
+      (location) => location.id === String(selectedId)
     );
     if (targetIndex >= 0) {
       setCurrentPage(Math.floor(targetIndex / PAGE_SIZE) + 1);
@@ -228,13 +244,13 @@ export function ShelterList({
   return (
     <section className="list-section" aria-labelledby="list-heading">
       <div className="section-header">
-        <h2 id="list-heading">Available shelters</h2>
+        <h2 id="list-heading">Shelters reporting open space</h2>
         <p>
           {loading
             ? "Loading occupancy data…"
             : enrichedCount > 0
-              ? `${shelters.length} locations with open capacity · ${enrichedCount} with extra details${sortOrigin ? " · Sorted by distance" : ""}`
-              : `${shelters.length} locations with open capacity${sortOrigin ? " · Sorted by distance" : ""}`}
+              ? `${locations.length} locations reporting open capacity · ${enrichedCount} with extra details${sortOrigin ? " · Sorted by distance" : ""}`
+              : `${locations.length} locations reporting open capacity${sortOrigin ? " · Sorted by distance" : ""}`}
         </p>
       </div>
 
@@ -242,17 +258,23 @@ export function ShelterList({
         <p className="message">Fetching the latest shelter data…</p>
       ) : (
         <ul className="shelter-list">
-          {visibleShelters.map((shelter) => {
-            const id = shelter.LOCATION_ID ?? shelter.LOCATION_NAME;
-            const prioritized =
-              priorityId != null && String(id) === String(priorityId);
-            const canExpand = hasEnrichment(shelter);
+          {visibleShelters.map((location) => {
+            const shelter = location.shelter;
+            const id = location.id;
+            const prioritized = priorityId != null && id === String(priorityId);
+            const canExpand = hasEnrichment(location);
             const selected =
               canExpand &&
               selectedId != null &&
-              String(selectedId) === String(id);
-            const profile = shelter.profile;
+              String(selectedId) === id;
+            const profile = location.profileShelter?.profile;
             const access = accessLabel(profile?.access);
+            const selectableShelter =
+              location.profileShelter ??
+              location.programs.find(
+                (program) => program.lat != null && program.lon != null
+              ) ??
+              shelter;
 
             return (
               <li
@@ -265,13 +287,15 @@ export function ShelterList({
                   className={`shelter-row${selected ? " shelter-row-selected" : ""}${prioritized ? " shelter-row-priority" : ""}`}
                   onClick={() => {
                     if (!canExpand) {
-                      onSelect(shelter);
+                      onSelect(selectableShelter);
                       return;
                     }
                     if (selected) onClose();
-                    else onSelect(shelter);
+                    else onSelect(selectableShelter);
                   }}
-                  disabled={shelter.lat == null || shelter.lon == null}
+                  disabled={
+                    location.lat == null || location.lon == null
+                  }
                   aria-expanded={canExpand ? selected : undefined}
                 >
                   <span className="shelter-name">{shelter.LOCATION_NAME}</span>
@@ -281,14 +305,21 @@ export function ShelterList({
                       ? ` · ${shelter.LOCATION_POSTAL_CODE}`
                       : ""}
                   </span>
-                  <span className="shelter-meta">
-                    {shelter.PROGRAM_NAME || "Program unavailable"} ·{" "}
-                    {formatCapacity(shelter)}
-                    {shelter.SECTOR ? ` · ${shelter.SECTOR}` : ""}
-                  </span>
+                  {location.programs.map((program, index) => (
+                    <span
+                      className="shelter-meta"
+                      key={`${program.PROGRAM_NAME || program.OVERNIGHT_SERVICE_TYPE || "program"}-${index}`}
+                    >
+                      {program.PROGRAM_NAME ||
+                        program.OVERNIGHT_SERVICE_TYPE ||
+                        "Program unavailable"}{" "}
+                      · {formatOccupiedCapacity(program)}
+                      {program.SECTOR ? ` · ${program.SECTOR}` : ""}
+                    </span>
+                  ))}
                   {prioritized ? (
                     <span className="shelter-expand-hint">
-                      Nearest to your postal code
+                      Nearest to your location
                     </span>
                   ) : null}
                   {!selected && profile ? (
@@ -311,8 +342,12 @@ export function ShelterList({
                   ) : null}
                 </button>
 
-                {selected ? (
-                  <ExpandedDetails shelter={shelter} onClose={onClose} />
+                {selected && location.profileShelter ? (
+                  <ExpandedDetails
+                    shelter={location.profileShelter}
+                    programs={location.programs}
+                    onClose={onClose}
+                  />
                 ) : null}
               </li>
             );

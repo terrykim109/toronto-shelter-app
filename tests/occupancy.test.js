@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const {
   normalizeFsa,
   hasAvailability,
-  latestByLocation,
+  latestByProgram,
   attachCoords,
   attachProfile,
   selectAvailableShelters,
@@ -56,22 +56,27 @@ test("hasAvailability treats missing capacity as no availability", () => {
   );
 });
 
-test("latestByLocation keeps the most recent night for each location", () => {
-  const latest = latestByLocation([
-    occupancyRecord({ LOCATION_ID: 1, OCCUPANCY_DATE: "2026-11-08", OCCUPIED_BEDS: 1 }),
-    occupancyRecord({ LOCATION_ID: 1, OCCUPANCY_DATE: "2026-11-10", OCCUPIED_BEDS: 3 }),
-    occupancyRecord({ LOCATION_ID: 1, OCCUPANCY_DATE: "2026-11-09", OCCUPIED_BEDS: 2 }),
+test("latestByProgram keeps the latest nightly record for each location program", () => {
+  const latest = latestByProgram([
+    occupancyRecord({ LOCATION_ID: 1, PROGRAM_NAME: "Men's", OCCUPANCY_DATE: "2026-11-08", OCCUPIED_BEDS: 1 }),
+    occupancyRecord({ LOCATION_ID: 1, PROGRAM_NAME: "Men's", OCCUPANCY_DATE: "2026-11-10", OCCUPIED_BEDS: 3 }),
+    occupancyRecord({ LOCATION_ID: 1, PROGRAM_NAME: "Men's", OCCUPANCY_DATE: "2026-11-09", OCCUPIED_BEDS: 2 }),
+    occupancyRecord({ LOCATION_ID: 1, PROGRAM_NAME: "Women's", OCCUPANCY_DATE: "2026-11-10", OCCUPIED_BEDS: 5 }),
     occupancyRecord({ LOCATION_ID: 2, OCCUPANCY_DATE: "2026-11-01" }),
   ]);
 
-  assert.equal(latest.length, 2);
-  const one = latest.find((r) => r.LOCATION_ID === 1);
+  assert.equal(latest.length, 3);
+  const one = latest.find((r) => r.LOCATION_ID === 1 && r.PROGRAM_NAME === "Men's");
   assert.equal(one.OCCUPANCY_DATE, "2026-11-10");
   assert.equal(one.OCCUPIED_BEDS, 3);
+  assert.equal(
+    latest.find((r) => r.PROGRAM_NAME === "Women's").OCCUPIED_BEDS,
+    5
+  );
 });
 
-test("latestByLocation groups by name when LOCATION_ID is missing and drops unkeyed rows", () => {
-  const latest = latestByLocation([
+test("latestByProgram groups by name when LOCATION_ID is missing and drops unkeyed rows", () => {
+  const latest = latestByProgram([
     occupancyRecord({ LOCATION_ID: null, LOCATION_NAME: "No Id Site" }),
     occupancyRecord({ LOCATION_ID: null, LOCATION_NAME: "No Id Site", OCCUPANCY_DATE: "2026-11-01" }),
     occupancyRecord({ LOCATION_ID: null, LOCATION_NAME: null }),
@@ -150,7 +155,36 @@ test("buildSupportSites keeps full overnight sites but flags them unavailable", 
     ]
   );
   assert.equal(overnight[0].category, "overnight");
-  assert.equal(overnight[0].id, "5");
+  assert.notEqual(overnight[0].id, overnight[1].id);
+});
+
+test("buildSupportSites preserves distinct programs reported at one location", () => {
+  const { overnight } = buildSupportSites(
+    [
+      occupancyRecord({
+        LOCATION_ID: 8,
+        LOCATION_NAME: "Shared Location",
+        OVERNIGHT_SERVICE_TYPE: "24-Hour Respite Site",
+        PROGRAM_NAME: "Winter Respite",
+      }),
+      occupancyRecord({
+        LOCATION_ID: 8,
+        LOCATION_NAME: "Shared Location",
+        OVERNIGHT_SERVICE_TYPE: "Warming Centre",
+        PROGRAM_NAME: "Warming Centre",
+      }),
+    ],
+    { features: [] },
+    lookups
+  );
+
+  assert.deepEqual(
+    overnight.map((site) => [site.programName, site.type]),
+    [
+      ["Winter Respite", "24-Hour Respite Site"],
+      ["Warming Centre", "Warming Centre"],
+    ]
+  );
 });
 
 test("buildSupportSites omits cooling centres without coordinates", () => {
@@ -171,24 +205,31 @@ test("buildSupportSites omits cooling centres without coordinates", () => {
   assert.equal(cooling[0].available, true);
 });
 
-// --- Known defects: these document intended behavior and currently fail. ---
+test("selectAvailableShelters keeps open programs when another program at the location is full", () => {
+  const shelters = selectAvailableShelters(
+    [
+      occupancyRecord({
+        LOCATION_ID: 1,
+        PROGRAM_NAME: "Men's",
+        CAPACITY_ACTUAL_BED: 10,
+        OCCUPIED_BEDS: 10,
+      }),
+      occupancyRecord({
+        LOCATION_ID: 1,
+        PROGRAM_NAME: "Women's",
+        CAPACITY_ACTUAL_BED: 2,
+        OCCUPIED_BEDS: 1,
+      }),
+    ],
+    lookups
+  );
 
-test(
-  "selectAvailableShelters lists a location when any of its shelter programs that night has space",
-  {
-    todo: "Known defect: latestByLocation keeps one program per location, so a full program can hide an open one at the same address.",
-  },
-  () => {
-    const shelters = selectAvailableShelters(
-      [
-        occupancyRecord({ LOCATION_ID: 1, PROGRAM_NAME: "Men's", OCCUPIED_BEDS: 10 }),
-        occupancyRecord({ LOCATION_ID: 1, PROGRAM_NAME: "Women's", OCCUPIED_BEDS: 2 }),
-      ],
-      lookups
-    );
-    assert.equal(shelters.length, 1);
-  }
-);
+  assert.equal(shelters.length, 1);
+  assert.equal(shelters[0].PROGRAM_NAME, "Women's");
+  assert.equal(shelters[0].CAPACITY_ACTUAL_BED, 2);
+});
+
+// --- Remaining known defects: these tests currently fail as TODOs. ---
 
 test(
   "occupancy views omit locations that stopped reporting before the dataset's latest night",

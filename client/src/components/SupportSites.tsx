@@ -1,5 +1,5 @@
 import type { SupportSite } from "../types";
-import { formatCapacity } from "../utils/geo";
+import { formatOccupiedCapacity } from "../utils/geo";
 
 type SupportSitesProps = {
   overnight: SupportSite[];
@@ -41,10 +41,15 @@ function statusLabel(site: SupportSite): string {
   if (site.category === "cooling") {
     return "Air-conditioned public space";
   }
-  if (site.available) {
-    return `Space available · ${formatCapacity(site)}`;
-  }
-  return `Currently full · ${formatCapacity(site)}`;
+  return formatOccupiedCapacity(site);
+}
+
+function programSubtitle(site: SupportSite): string | null {
+  const programName = site.programName?.trim();
+  const sameAsLocation =
+    programName?.toLocaleLowerCase() === site.name.trim().toLocaleLowerCase();
+  if (!programName || sameAsLocation) return site.sector || null;
+  return site.sector ? `${programName} · ${site.sector}` : programName;
 }
 
 export function SupportSites({
@@ -77,23 +82,31 @@ export function SupportSites({
             <div key={group.type} className="support-group">
               <h3 className="support-group-title">{group.type}</h3>
               <ul className="shelter-list">
-                {group.sites.map((site) => (
-                  <li key={site.id}>
-                    <button
-                      type="button"
-                      className={`shelter-row${site.available ? "" : " shelter-row-muted"}`}
-                      onClick={() => onSelect(site)}
-                      disabled={site.lat == null || site.lon == null}
-                    >
-                      <span className="shelter-name">{site.name}</span>
-                      <span className="shelter-meta">
-                        {site.address || "Address unavailable"}
-                        {site.postalCode ? ` · ${site.postalCode}` : ""}
-                      </span>
-                      <span className="shelter-meta">{statusLabel(site)}</span>
-                    </button>
-                  </li>
-                ))}
+                {group.sites.map((site) => {
+                  const subtitle = programSubtitle(site);
+                  return (
+                    <li key={site.id}>
+                      <button
+                        type="button"
+                        className={`shelter-row${site.available ? "" : " shelter-row-muted"}`}
+                        onClick={() => onSelect(site)}
+                        disabled={site.lat == null || site.lon == null}
+                      >
+                        <span className="shelter-name">{site.name}</span>
+                        <span className="shelter-meta">
+                          {site.address || "Address unavailable"}
+                          {site.postalCode ? ` · ${site.postalCode}` : ""}
+                        </span>
+                        {subtitle ? (
+                          <span className="shelter-meta">{subtitle}</span>
+                        ) : null}
+                        <span className="shelter-meta">
+                          {statusLabel(site)}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           ))}

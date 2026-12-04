@@ -21,9 +21,10 @@ so someone looking for a bed can see where capacity was last reported.
 - **Nearest shelter by postal code.** Enter a full code (`M5V 1E3`) or just
   its first three characters (`M5V`). The app picks the closest listed
   shelter and centres the map on it.
-- **Map and list of shelters with capacity.** Only locations whose service
+- **Map and list of shelters with capacity.** Only programs whose service
   type is *Shelter* or *Motel/Hotel Shelter*, and whose latest record shows
-  unoccupied rooms or beds, are listed.
+  unoccupied rooms or beds, are listed. Programs at the same physical location
+  are shown together, with their availability reported separately.
 - **Shelter profiles.** For some shelters there are reviewed details (phone,
   who it serves, walk-in or referral, intake notes, transit). They were drafted
   offline by an AI research script and approved by a person (see
@@ -54,7 +55,7 @@ Browser (client/, React)
   ▼
 server.js ─ loads data/*.json, wires real dependencies, listens on PORT
   └─ lib/app.js ─ createServer(): Express routes + Socket.IO + SPA static files
-       ├─ lib/occupancy.js         pure rules: availability, latest record, coords, profiles
+       ├─ lib/occupancy.js         pure rules: availability, per-program latest record, coords, profiles
        ├─ lib/toronto-open-data.js HTTPS fetchers for CKAN and Toronto GIS
        └─ lib/chat.js              chat protocol, limits, JSON-file history store
 
@@ -64,11 +65,11 @@ data/    ─ committed lookup tables and approved profiles (read at startup)
 ```
 
 On each `/api/shelters` or `/api/support-sites` request, the server downloads
-the City's year-to-date occupancy file and keeps the newest record per
-location. It then filters by service type and availability and attaches
-coordinates and any approved profile. Nothing is cached or stored, so every
-request repeats the download. `createServer` takes the upstream fetchers and
-lookup tables as arguments, which is how the tests run without the network.
+the City's year-to-date occupancy file and keeps the newest record for each
+program at each location. It then filters by service type and availability and
+attaches coordinates and any approved profile. Nothing is cached or stored, so
+every request repeats the download. `createServer` takes the upstream fetchers
+and lookup tables as arguments, which is how the tests run without the network.
 
 The main design trade-offs (no cache, local FSA geocoding, offline profile
 research, in-process chat) are recorded in
@@ -202,7 +203,7 @@ npm run build --prefix client   # TypeScript type-check + production build
 
 | File | Covers |
 | --- | --- |
-| `tests/occupancy.test.js` | Availability rules, latest-record selection, coordinate and profile matching, support-site shaping |
+| `tests/occupancy.test.js` | Availability rules, latest-per-program selection, coordinate and profile matching, support-site shaping |
 | `tests/api.test.js` | HTTP status codes and bodies for each endpoint, upstream-failure handling, SPA fallback, the Vercel adapter |
 | `tests/chat.test.js` | Chat protocol over real WebSocket connections: join rules, broadcast, sanitizing, truncation, history cap, presence |
 | `tests/client-geo.test.mjs` | Client distance, nearest-shelter, and capacity-label helpers (imports the `.ts` source directly) |
@@ -260,7 +261,6 @@ Each defect has a matching `todo` test.
 
 | Defect | Effect observed on 2026-11-12 data | Test |
 | --- | --- | --- |
-| One record kept per location, though locations can run several programs | 3 of 40 locations with an open shelter program were missing from `/api/shelters`, because the record the server kept for each was a full program | `tests/occupancy.test.js` |
 | A location's last record is treated as current even if it is months old | 10 of 18 "other places to go" were last reported between February and April | `tests/occupancy.test.js` |
 | Chat handlers crash on a `null` payload | Server process exits | `tests/chat.test.js` |
 | Research drafts are keyed by the model's `locationId`, not the target's | A wrong ID from the model files the draft under another shelter | `tests/research-agent.test.js` |

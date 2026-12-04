@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import type { Shelter } from "../types";
-import { formatCapacity } from "../utils/geo";
+import { formatOccupiedCapacity } from "../utils/geo";
 
 type ShelterDetailProps = {
   shelter: Shelter | null;
@@ -62,7 +62,7 @@ export function ShelterDetail({ shelter, onClose }: ShelterDetailProps) {
       </div>
 
       <p className="shelter-detail-capacity">
-        {formatCapacity(shelter)}
+        {formatOccupiedCapacity(shelter)}
         {shelter.SECTOR ? ` · ${shelter.SECTOR}` : ""}
         {shelter.PROGRAM_NAME ? ` · ${shelter.PROGRAM_NAME}` : ""}
       </p>
