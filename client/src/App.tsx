@@ -32,6 +32,14 @@ export default function App() {
   const [status, setStatus] = useState<string | null>(null);
   const [focus, setFocus] = useState<FocusTarget>(null);
   const [selectedShelter, setSelectedShelter] = useState<Shelter | null>(null);
+  const [searchResultId, setSearchResultId] = useState<string | number | null>(
+    null
+  );
+  const [sortOrigin, setSortOrigin] = useState<{
+    lat: number;
+    lon: number;
+  } | null>(null);
+  const [detailRevealRequest, setDetailRevealRequest] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -140,6 +148,23 @@ export default function App() {
     [focusPlace]
   );
 
+  const selectShelter = useCallback(
+    (shelter: Shelter) => {
+      setSearchResultId(null);
+      focusShelter(shelter);
+    },
+    [focusShelter]
+  );
+
+  const showShelterDetails = useCallback(
+    (shelter: Shelter) => {
+      setSearchResultId(null);
+      setSelectedShelter(shelter);
+      setDetailRevealRequest((request) => request + 1);
+    },
+    []
+  );
+
   const closeShelterDetail = useCallback(() => {
     setSelectedShelter(null);
   }, []);
@@ -169,6 +194,8 @@ export default function App() {
       setBusy(true);
       setError(null);
       setStatus(null);
+      setSearchResultId(null);
+      setSortOrigin(null);
 
       try {
         const response = await fetch(
@@ -189,6 +216,10 @@ export default function App() {
         setStatus(
           `Nearest available: ${nearest.place.LOCATION_NAME} (${nearest.distanceKm.toFixed(1)} km from ${point.fsa})`
         );
+        setSearchResultId(
+          nearest.place.LOCATION_ID ?? nearest.place.LOCATION_NAME
+        );
+        setSortOrigin({ lat: point.lat, lon: point.lon });
         focusShelter(nearest.place, { scrollToMap: true });
       } catch (err) {
         const message =
@@ -215,12 +246,16 @@ export default function App() {
         shelters={shelters}
         supportSites={allSupportSites}
         focus={focus}
+        onShowDetails={showShelterDetails}
       />
       <ShelterList
         shelters={shelters}
         loading={loading}
         selectedId={selectedShelter?.LOCATION_ID ?? selectedShelter?.LOCATION_NAME}
-        onSelect={focusShelter}
+        priorityId={searchResultId}
+        sortOrigin={sortOrigin}
+        revealRequest={detailRevealRequest}
+        onSelect={selectShelter}
         onClose={closeShelterDetail}
       />
       <SupportSites

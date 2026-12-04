@@ -1,11 +1,16 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Shelter } from "../types";
-import { formatCapacity } from "../utils/geo";
+import { formatCapacity, sortByDistance } from "../utils/geo";
+
+const PAGE_SIZE = 10;
 
 type ShelterListProps = {
   shelters: Shelter[];
   loading: boolean;
   selectedId?: string | number | null;
+  priorityId?: string | number | null;
+  sortOrigin?: { lat: number; lon: number } | null;
+  revealRequest?: number;
   onSelect: (shelter: Shelter) => void;
   onClose: () => void;
 };
@@ -125,19 +130,28 @@ export function ShelterList({
   shelters,
   loading,
   selectedId,
+  priorityId,
+  sortOrigin,
+  revealRequest = 0,
   onSelect,
   onClose,
 }: ShelterListProps) {
   const expandedRef = useRef<HTMLLIElement | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
   const enrichedCount = shelters.filter(hasEnrichment).length;
 
   useEffect(() => {
-    if (selectedId == null) return;
+    if (
+      selectedId == null ||
+      (priorityId != null && String(selectedId) === String(priorityId))
+    ) {
+      return;
+    }
     expandedRef.current?.scrollIntoView({
       behavior: "smooth",
       block: "nearest",
     });
-  }, [selectedId]);
+  }, [selectedId, priorityId]);
 
   useEffect(() => {
     if (selectedId == null) return;
@@ -150,6 +164,67 @@ export function ShelterList({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [selectedId, onClose]);
 
+  useEffect(() => {
+    if (priorityId != null) setCurrentPage(1);
+  }, [priorityId, sortOrigin]);
+
+  const orderedShelters = useMemo(
+    () =>
+      sortOrigin
+        ? sortByDistance(sortOrigin, shelters)
+        : priorityId == null
+          ? shelters
+          : [...shelters].sort((a, b) => {
+              const priority = String(priorityId);
+              const aIsPriority =
+                String(a.LOCATION_ID ?? a.LOCATION_NAME) === priority;
+              const bIsPriority =
+                String(b.LOCATION_ID ?? b.LOCATION_NAME) === priority;
+              return Number(bIsPriority) - Number(aIsPriority);
+            }),
+    [priorityId, shelters, sortOrigin]
+  );
+  const pageCount = Math.max(1, Math.ceil(orderedShelters.length / PAGE_SIZE));
+  const pageStart = (currentPage - 1) * PAGE_SIZE;
+  const visibleShelters = orderedShelters.slice(
+    pageStart,
+    pageStart + PAGE_SIZE
+  );
+  const firstVisible = orderedShelters.length === 0 ? 0 : pageStart + 1;
+  const lastVisible = Math.min(pageStart + PAGE_SIZE, orderedShelters.length);
+
+  useEffect(() => {
+    setCurrentPage((page) => Math.min(page, pageCount));
+  }, [pageCount]);
+
+  useEffect(() => {
+    if (revealRequest === 0 || selectedId == null) return;
+    const targetIndex = orderedShelters.findIndex(
+      (shelter) =>
+        String(shelter.LOCATION_ID ?? shelter.LOCATION_NAME) ===
+        String(selectedId)
+    );
+    if (targetIndex >= 0) {
+      setCurrentPage(Math.floor(targetIndex / PAGE_SIZE) + 1);
+    }
+  }, [orderedShelters, revealRequest, selectedId]);
+
+  useEffect(() => {
+    if (revealRequest === 0 || selectedId == null) return;
+    expandedRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "center",
+    });
+  }, [currentPage, revealRequest, selectedId]);
+
+  function changePage(page: number) {
+    setCurrentPage(page);
+    document.getElementById("list-heading")?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+  }
+
   return (
     <section className="list-section" aria-labelledby="list-heading">
       <div className="section-header">
@@ -158,8 +233,8 @@ export function ShelterList({
           {loading
             ? "Loading occupancy data…"
             : enrichedCount > 0
-              ? `${shelters.length} locations with open capacity · ${enrichedCount} with extra details`
-              : `${shelters.length} locations with open capacity`}
+              ? `${shelters.length} locations with open capacity · ${enrichedCount} with extra details${sortOrigin ? " · Sorted by distance" : ""}`
+              : `${shelters.length} locations with open capacity${sortOrigin ? " · Sorted by distance" : ""}`}
         </p>
       </div>
 
@@ -167,8 +242,10 @@ export function ShelterList({
         <p className="message">Fetching the latest shelter data…</p>
       ) : (
         <ul className="shelter-list">
-          {shelters.map((shelter) => {
+          {visibleShelters.map((shelter) => {
             const id = shelter.LOCATION_ID ?? shelter.LOCATION_NAME;
+            const prioritized =
+              priorityId != null && String(id) === String(priorityId);
             const canExpand = hasEnrichment(shelter);
             const selected =
               canExpand &&
@@ -185,7 +262,7 @@ export function ShelterList({
               >
                 <button
                   type="button"
-                  className={`shelter-row${selected ? " shelter-row-selected" : ""}`}
+                  className={`shelter-row${selected ? " shelter-row-selected" : ""}${prioritized ? " shelter-row-priority" : ""}`}
                   onClick={() => {
                     if (!canExpand) {
                       onSelect(shelter);
@@ -209,6 +286,11 @@ export function ShelterList({
                     {formatCapacity(shelter)}
                     {shelter.SECTOR ? ` · ${shelter.SECTOR}` : ""}
                   </span>
+                  {prioritized ? (
+                    <span className="shelter-expand-hint">
+                      Nearest to your postal code
+                    </span>
+                  ) : null}
                   {!selected && profile ? (
                     <span className="shelter-chips" aria-label="Extra details">
                       {profile.whoServed ? (
@@ -237,6 +319,42 @@ export function ShelterList({
           })}
         </ul>
       )}
+      {!loading && pageCount > 1 ? (
+        <nav className="pagination" aria-label="Available shelter pages">
+          <button
+            type="button"
+            onClick={() => changePage(currentPage - 1)}
+            disabled={currentPage === 1}
+          >
+            Previous
+          </button>
+          {Array.from({ length: pageCount }, (_, index) => {
+            const page = index + 1;
+            return (
+              <button
+                key={page}
+                type="button"
+                onClick={() => changePage(page)}
+                aria-label={`Page ${page}`}
+                aria-current={currentPage === page ? "page" : undefined}
+              >
+                {page}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => changePage(currentPage + 1)}
+            disabled={currentPage === pageCount}
+          >
+            Next
+          </button>
+          <span className="pagination-status" aria-live="polite">
+            Page {currentPage} of {pageCount} · Showing {firstVisible}–
+            {lastVisible} of {orderedShelters.length}
+          </span>
+        </nav>
+      ) : null}
     </section>
   );
 }

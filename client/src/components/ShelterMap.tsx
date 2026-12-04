@@ -40,6 +40,7 @@ type ShelterMapProps = {
   shelters: Shelter[];
   supportSites: SupportSite[];
   focus: FocusTarget;
+  onShowDetails: (shelter: Shelter) => void;
 };
 
 function MapFocus({ focus }: { focus: FocusTarget }) {
@@ -65,7 +66,12 @@ function supportColor(site: SupportSite): string {
   return "#33414D";
 }
 
-export function ShelterMap({ shelters, supportSites, focus }: ShelterMapProps) {
+export function ShelterMap({
+  shelters,
+  supportSites,
+  focus,
+  onShowDetails,
+}: ShelterMapProps) {
   const withCoords = shelters.filter(
     (s): s is Shelter & { lat: number; lon: number } =>
       typeof s.lat === "number" && typeof s.lon === "number"
@@ -106,6 +112,17 @@ export function ShelterMap({ shelters, supportSites, focus }: ShelterMapProps) {
                 {shelter.LOCATION_ADDRESS || "Address unavailable"}
                 <br />
                 {formatCapacity(shelter)}
+                {shelter.profile ? (
+                  <button
+                    type="button"
+                    className="map-info-button"
+                    aria-label={`View extra information for ${shelter.LOCATION_NAME}`}
+                    title="View extra information"
+                    onClick={() => onShowDetails(shelter)}
+                  >
+                    i
+                  </button>
+                ) : null}
               </Popup>
             </Marker>
           ))}

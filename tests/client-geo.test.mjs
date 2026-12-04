@@ -6,6 +6,7 @@ import {
   findNearest,
   formatCapacity,
   getDistance,
+  sortByDistance,
 } from "../client/src/utils/geo.ts";
 
 const CN_TOWER = { lat: 43.6426, lon: -79.3871 };
@@ -21,6 +22,21 @@ test("getDistance is zero for identical points and symmetric", () => {
 test("getDistance returns great-circle kilometres (Toronto to Ottawa is about 350 km)", () => {
   const km = getDistance(CN_TOWER.lat, CN_TOWER.lon, OTTAWA_PARLIAMENT.lat, OTTAWA_PARLIAMENT.lon);
   assert.ok(km > 345 && km < 360, `got ${km}`);
+});
+
+test("sortByDistance orders places nearest-first and leaves places without coordinates last", () => {
+  const places = [
+    { name: "far", lat: 43.8, lon: -79.2 },
+    { name: "unmapped", lat: null, lon: null },
+    { name: "near", lat: 43.645, lon: -79.39 },
+  ];
+
+  const sorted = sortByDistance(CN_TOWER, places);
+  assert.deepEqual(
+    sorted.map((place) => place.name),
+    ["near", "far", "unmapped"]
+  );
+  assert.equal(places[0].name, "far");
 });
 
 test("findNearest picks the closest place and skips places without coordinates", () => {

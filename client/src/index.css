@@ -361,11 +361,85 @@ body {
   height: min(55vh, 460px);
 }
 
+.map-info-button {
+  display: inline-flex;
+  width: 1.15rem;
+  height: 1.15rem;
+  margin-left: 0.3rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--color-accent);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-accent-dark);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+.map-info-button:hover,
+.map-info-button:focus-visible {
+  background: var(--color-accent);
+  color: #f7f7f7;
+  outline: 2px solid var(--color-accent-soft);
+  outline-offset: 1px;
+}
+
 .shelter-list {
   list-style: none;
   margin: 0;
   padding: 0;
   border-top: 1px solid var(--color-border);
+}
+
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.pagination button {
+  min-width: 2.5rem;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--color-border);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--color-accent-dark);
+  font: inherit;
+  cursor: pointer;
+}
+
+.pagination button:hover:not(:disabled),
+.pagination button:focus-visible {
+  background: var(--color-surface);
+  outline: 2px solid var(--color-accent-soft);
+  outline-offset: 1px;
+}
+
+.pagination button[aria-current="page"] {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: #f7f7f7;
+  font-weight: 600;
+}
+
+.pagination button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.pagination-status {
+  flex-basis: 100%;
+  color: var(--color-text-secondary);
+  font-size: 0.9rem;
+  text-align: center;
 }
 
 .shelter-row {
@@ -438,6 +512,12 @@ body {
 .shelter-row-selected {
   background: transparent;
   padding-left: 0.15rem;
+}
+
+.shelter-row-priority:not(.shelter-row-selected) {
+  border-left: 4px solid var(--color-accent);
+  background: var(--color-surface);
+  padding-left: 0.55rem;
 }
 
 .shelter-item-expanded .shelter-row {

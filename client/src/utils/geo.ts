@@ -15,6 +15,23 @@ export function getDistance(
   return R * c;
 }
 
+export function sortByDistance<T extends { lat: number | null; lon: number | null }>(
+  origin: { lat: number; lon: number },
+  places: T[]
+): T[] {
+  function distance(place: T): number {
+    if (typeof place.lat !== "number" || typeof place.lon !== "number") {
+      return Number.POSITIVE_INFINITY;
+    }
+    return getDistance(origin.lat, origin.lon, place.lat, place.lon);
+  }
+
+  return [...places].sort((a, b) => {
+    const distanceDifference = distance(a) - distance(b);
+    return Number.isNaN(distanceDifference) ? 0 : distanceDifference;
+  });
+}
+
 /**
  * Returns the place closest to the origin by great-circle distance, ignoring
  * places without coordinates. Ties keep the earliest place in the input.
